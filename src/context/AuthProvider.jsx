@@ -1,36 +1,37 @@
 import { useEffect, useState } from "react";
 import { AuthContext } from "./AuthContext";
+import { authService } from "../services/authService";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     async function checkSession() {
       try {
-        const response = await fetch("http://localhost:3000/api/auth/me", {
-          method: "GET",
-          credentials: "include",
-        });
+        const result = await authService.getMe(controller.signal);
 
-        if (!response.ok) {
-          setUser(null);
-          return;
-        }
-
-        const result = await response.json();
-
-        if (result.success) {
+        if (result.success && result.data?.user) {
           setUser(result.data.user);
+        } else {
+          setUser(null);
         }
       } catch (error) {
-        setUser(null);
+        if (error.name !== "AbortError") {
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     checkSession();
+
+    return () => controller.abort();
   }, []);
 
   function login(userData) {
@@ -38,20 +39,12 @@ export function AuthProvider({ children }) {
   }
 
   async function logout() {
-    const response = await fetch("http://localhost:3000/api/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    });
-
-    if (!response.ok) {
-      throw new Error("Erreur lors de la déconnexion.");
-    }
-
+    await authService.logout();
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
